@@ -1062,6 +1062,7 @@ def capped(tl, cap: float):
     return out
 # 공정 시험 전용(실제 참가 수 = 개찰 후에야 아는 정보) — 참가 수를 완벽히 맞혔을 때의 한계 확인용, 실전 사용 불가
 ORACLE_LABEL = "⑫ (참고) 실제 참가 수를 알았다면"
+RESEARCH_LABELS = {"⑮ (연구) 낮은 쪽 빈자리만", "⑯ (연구) 높은 쪽 빈자리만"}   # 공정 시험 비교용 (자동 교체 대상 아님)
 
 
 def density_scaled(tl, n_target: float | None):
@@ -1474,6 +1475,12 @@ def strategy_picks(hist: pd.DataFrame, row, keywords) -> dict:
         out[label] = _pick_from_curve(win_curve(tl[0][1], width=wd))
     _COMP_CACHE.clear()
     out["⑩ 참가 수 유형 맞춤"] = _pick_from_curve(blend(type_matched(tl, hist, row))[0])
+    # 낮은 쪽·높은 쪽 빈자리 비교 (2026-11-27 연구: 실제가 양 끝에 떨어질 때 1등 폭이 가운데의 3배)
+    _c1 = blend(tl)[0]
+    _mid = float(tl[0][1]["sajung"].median())
+    for lab, cond in (("⑮ (연구) 낮은 쪽 빈자리만", _c1["사정율"] < _mid),
+                      ("⑯ (연구) 높은 쪽 빈자리만", _c1["사정율"] > _mid)):
+        out[lab] = _pick_from_curve(_c1.assign(낙찰확률=_c1["낙찰확률"].where(cond, 0)))
     out["⑬ 넓은 구간 상한 0.05%p (참가 적은 공고에 끌려가지 않게)"] = _pick_from_curve(blend(capped(tl, 0.05))[0])
     out["⑭ 넓은 구간 상한 0.02%p"] = _pick_from_curve(blend(capped(tl, 0.02))[0])
     out["⑪ 경쟁 밀도 맞춤 (낙찰구간을 예상 참가 수로 환산)"] = _pick_from_curve(
