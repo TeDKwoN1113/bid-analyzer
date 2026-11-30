@@ -353,17 +353,20 @@ def my_last(n: int = 5) -> None:
         return
     mb = mb[mb["sajung"].notna()].sort_values("open_date", ascending=False).head(n)
     print(f"######## 최근 결과 나온 우리 투찰 {len(mb)}건 (금액·순위 없이) ########")
+    # my_bids_view: sajung = 우리 투찰 사정율, sajung_bid = 그 공고의 실제 사정율
     a_ = mb["a_value"].fillna(0)
     lr_ = mb["lower_rate"] / 100
-    mb = mb.assign(rec_s=((pd.to_numeric(mb["rec_amount"], errors="coerce") - a_) / lr_ + a_) / mb["base_amt"] * 100,
-                   ours_s=mb["sajung_bid"] if "sajung_bid" in mb else np.nan)
-    for r in mb.itertuples():
-        ours, rec = r.ours_s, r.rec_s
-        win = getattr(r, "winner_sajung", np.nan)
-        print(f"  - {r.open_date:%m/%d} · 참가 {getattr(r, 'participants', np.nan):.0f} · 결과 {r.결과} · "
-              f"우리−실제 {ours - r.sajung:+.3f}%p · 1순위−실제 {win - r.sajung:+.4f}%p"
-              + ("" if pd.isna(rec) else f" · 추천−실제 {rec - r.sajung:+.3f}%p"))
+    actual = mb["sajung_bid"] if "sajung_bid" in mb else pd.Series(np.nan, index=mb.index)
+    rec = ((pd.to_numeric(mb["rec_amount"], errors="coerce") - a_) / lr_ + a_) / mb["base_amt"] * 100
 
+    def cat(x: str) -> str:   # 공개 로그: 순위 숫자는 남기지 않음
+        x = str(x)
+        return x if not x.endswith("위") or "1순위" in x else "1순위보다 높음"
+    for i, r in mb.iterrows():
+        a = actual[i]
+        print(f"  - {r['open_date']:%m/%d} · 참가 {r.get('participants', np.nan):.0f} · 결과 {cat(r['결과'])} · "
+              f"우리−실제 {r['sajung'] - a:+.3f}%p · 1순위−실제 {r['winner_sajung'] - a:+.4f}%p"
+              + ("" if pd.isna(rec[i]) else f" · 추천−실제 {rec[i] - a:+.3f}%p"))
 
 if __name__ == "__main__":
     if sys.argv[1:] and sys.argv[1].strip().upper().startswith("DEEP:"):
