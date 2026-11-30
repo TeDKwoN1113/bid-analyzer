@@ -343,6 +343,28 @@ def pick_stats() -> None:
               f"국방 {g['bid_key'].astype(str).str.startswith('D2B').mean() * 100:.0f}%")
 
 
+def my_last(n: int = 5) -> None:
+    """최근 결과 나온 우리 투찰 — 공개 로그용: 공고번호·금액·순위 없이 %p·결과 구분만."""
+    import analysis
+    df = analysis.load_dataset()
+    mb = analysis.my_bids_view(df)
+    if mb.empty:
+        print("우리 투찰 기록 없음")
+        return
+    mb = mb[mb["sajung"].notna()].sort_values("open_date", ascending=False).head(n)
+    print(f"######## 최근 결과 나온 우리 투찰 {len(mb)}건 (금액·순위 없이) ########")
+    a_ = mb["a_value"].fillna(0)
+    lr_ = mb["lower_rate"] / 100
+    mb = mb.assign(_rec=((pd.to_numeric(mb["rec_amount"], errors="coerce") - a_) / lr_ + a_) / mb["base_amt"] * 100,
+                   _ours=mb["sajung_bid"] if "sajung_bid" in mb else np.nan)
+    for r in mb.itertuples():
+        ours, rec = r._ours, r._rec
+        win = getattr(r, "winner_sajung", np.nan)
+        print(f"  - {r.open_date:%m/%d} · 참가 {getattr(r, 'participants', np.nan):.0f} · 결과 {r.결과} · "
+              f"우리−실제 {ours - r.sajung:+.3f}%p · 1순위−실제 {win - r.sajung:+.4f}%p"
+              + ("" if pd.isna(rec) else f" · 추천−실제 {rec - r.sajung:+.3f}%p"))
+
+
 if __name__ == "__main__":
     if sys.argv[1:] and sys.argv[1].strip().upper().startswith("DEEP:"):
         load_settings()
@@ -357,6 +379,10 @@ if __name__ == "__main__":
         load_settings()
         parts = sys.argv[1].split(":")[1:]
         score(parts[0].strip(), [float(x) for x in parts[1:]] or [100.0])
+        sys.exit(0)
+    if sys.argv[1:] and sys.argv[1].strip().upper() == "MYLAST":
+        load_settings()
+        my_last()
         sys.exit(0)
     if sys.argv[1:] and sys.argv[1].strip().upper() == "PICKSTATS":
         load_settings()
