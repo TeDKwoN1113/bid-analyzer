@@ -460,6 +460,16 @@ def limit_reasons(df: pd.DataFrame) -> pd.Series:
         site = df["region"].fillna("") if "region" in df else pd.Series("", index=df.index)
         jd = (df["joint_duty"].fillna("") == "Y") & ~(site.str.contains(reg, regex=False) if reg else False)
         add(jd, "지역의무공동도급(현장 지역 업체와 공동도급 필요)")
+    # 다른 지역 수의계약(소액 견적): 공고 API 에 참가지역이 비어 있어도 실제로는 현장 지역 업체만 받음
+    # (2026-11-30 대표 확인: 청주 고교 기숙사 스프링클러 전기공사 수의계약 → 참여 불가)
+    if "contract_method" in df and db.get_kv("allow_remote_private", "0") != "1":
+        reg = db.company()["region"] or ""
+        if reg:
+            site = df["region"].fillna("") if "region" in df else pd.Series("", index=df.index)
+            allowed = df["allowed_regions"].fillna("") if "allowed_regions" in df else pd.Series("", index=df.index)
+            pv = df["contract_method"].fillna("").str.contains("수의") & (site != "") & \
+                ~site.str.contains(reg, regex=False) & ~allowed.str.contains(reg, regex=False)
+            add(pv, "다른 지역 수의계약(현장 지역 업체 대상)")
     return out
 
 

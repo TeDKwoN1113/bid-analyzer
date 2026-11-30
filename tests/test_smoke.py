@@ -654,3 +654,14 @@ def test_home_progress_tracking(df):
             assert any("관심" in o for o in chips[0].options) and any("메모" in o for o in chips[0].options)
     finally:
         db.execute("DELETE FROM bid_track WHERE bid_no = :n", {"n": no})
+
+
+def test_remote_private_contract_excluded():
+    """다른 지역 수의계약은 참가지역 목록이 비어 있어도 제외, 울산 현장 수의계약은 포함."""
+    db.use_sample(True)
+    d = pd.DataFrame({"bid_key": ["A-000", "B-000", "C-000"], "contract_method": ["수의계약", "수의계약", "제한경쟁"],
+                      "region": ["충청북도 청주시", "울산광역시 남구", "충청북도 청주시"],
+                      "allowed_regions": ["", "", ""], "name": ["x", "y", "z"], "org": ["o", "o", "o"]})
+    r = analysis.limit_reasons(d)
+    assert "수의계약" in r.iloc[0]
+    assert "다른 지역 수의계약" not in r.iloc[1] and "다른 지역 수의계약" not in r.iloc[2]
