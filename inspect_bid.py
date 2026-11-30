@@ -355,10 +355,10 @@ def my_last(n: int = 5) -> None:
     print(f"######## 최근 결과 나온 우리 투찰 {len(mb)}건 (금액·순위 없이) ########")
     a_ = mb["a_value"].fillna(0)
     lr_ = mb["lower_rate"] / 100
-    mb = mb.assign(_rec=((pd.to_numeric(mb["rec_amount"], errors="coerce") - a_) / lr_ + a_) / mb["base_amt"] * 100,
-                   _ours=mb["sajung_bid"] if "sajung_bid" in mb else np.nan)
+    mb = mb.assign(rec_s=((pd.to_numeric(mb["rec_amount"], errors="coerce") - a_) / lr_ + a_) / mb["base_amt"] * 100,
+                   ours_s=mb["sajung_bid"] if "sajung_bid" in mb else np.nan)
     for r in mb.itertuples():
-        ours, rec = r._ours, r._rec
+        ours, rec = r.ours_s, r.rec_s
         win = getattr(r, "winner_sajung", np.nan)
         print(f"  - {r.open_date:%m/%d} · 참가 {getattr(r, 'participants', np.nan):.0f} · 결과 {r.결과} · "
               f"우리−실제 {ours - r.sajung:+.3f}%p · 1순위−실제 {win - r.sajung:+.4f}%p"
