@@ -394,6 +394,26 @@ def weekly_report(df: pd.DataFrame | None = None, days: int = 7) -> str:
         if pd.notna(gap):
             lines.append(f"우리 사정율 − 실제 사정율 평균 {gap:+.3f}%p "
                          + ("(평균보다 높게 넣는 편)" if gap > 0.1 else "(평균보다 낮게 넣는 편)" if gap < -0.1 else "(적정)"))
+    # 대표 실제 투찰(2026-12-02부터 모두입찰 의뢰 금액 포함) vs 시스템 추천 — 같은 공고로 나란히 비교
+    try:
+        hh = mb[mb["sajung_bid"].notna() & mb["winner_sajung"].notna() & mb["rec_amount"].notna()].copy()
+        if len(hh):
+            a_ = hh["a_value"].fillna(0)
+            lr_ = hh["lower_rate"] / 100
+            rec_s = ((pd.to_numeric(hh["rec_amount"], errors="coerce") - a_) / lr_ + a_) / hh["base_amt"] * 100
+
+            def tally(s_):
+                act, win = hh["sajung_bid"], hh["winner_sajung"]
+                first = int(((s_ >= act) & (s_ < win)).sum())
+                under = int((s_ < act).sum())
+                d = (s_ - act)[s_ >= act]
+                return first, under, (f"{d.median():+.2f}%p" if len(d) else "-")
+            f1, u1, m1 = tally(hh["sajung"])
+            f2, u2, m2 = tally(rec_s)
+            lines.append(f"🆚 같은 공고 {len(hh)}건 비교 — 실제 투찰: 1순위 {f1} · 하한 미달 {u1} · 실제보다 위 중앙 {m1} / "
+                         f"시스템 추천대로였다면: 1순위 {f2} · 하한 미달 {u2} · 실제보다 위 중앙 {m2}")
+    except Exception:  # noqa: BLE001
+        pass
     done = mb[~mb["결과"].isin(["개찰 전", "결과 대기"])]
     if len(done):
         c = counts(done)
