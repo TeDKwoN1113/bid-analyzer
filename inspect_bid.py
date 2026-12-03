@@ -343,7 +343,7 @@ def pick_stats() -> None:
               f"국방 {g['bid_key'].astype(str).str.startswith('D2B').mean() * 100:.0f}%")
 
 
-def my_last(n: int = 5) -> None:
+def my_last(n: int = 10) -> None:
     """최근 결과 나온 우리 투찰 — 공개 로그용: 공고번호·금액·순위 없이 %p·결과 구분만."""
     import analysis
     df = analysis.load_dataset()
