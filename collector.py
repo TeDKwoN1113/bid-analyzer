@@ -899,7 +899,8 @@ if __name__ == "__main__":
                 last_full = date.today().isoformat()
         last_any = db.get_kv("last_collect_at") or ""
         recent = last_any and (now - datetime.fromisoformat(last_any)).total_seconds() < 2.5 * 3600
-        if last_full != date.today().isoformat():
+        if last_full != date.today().isoformat() and now.hour >= 4:
+            # 새벽 4시 전(늦게 도착한 전날 예약 등)에는 전체 수집하지 않음: 새벽 공고가 빠지고 한밤중에 알림이 가는 문제
             a.auto = True
             print("예약 실행 → 오늘 전체 수집이 아직 안 돼서 전체 수집")
         elif not recent and now.weekday() < 5 and 8 <= now.hour < 19:
