@@ -419,13 +419,21 @@ def auto(progress=print) -> dict:
         import tune
         if tune.due():
             summary["추천 검증"] = tune.run(progress)
+        if progress:
+            progress("추천 방식 주간 검증: " + str(summary.get("추천 검증", f"아직 아님(마지막 {db.get_kv('strategy_eval_date')})")))
     except Exception as e:  # noqa: BLE001  (검증 실패가 수집 전체를 실패로 만들지 않게)
         db.log("추천 검증", "-", 0, f"오류: {e}")
+        if progress:
+            progress(f"추천 방식 주간 검증 오류: {e}")
     try:
         import notify
         summary["주간 리포트"] = notify.send_weekly_if_due()
+        if progress:
+            progress(f"{summary['주간 리포트']} (마지막 {db.get_kv('weekly_report_date')})")
     except Exception as e:  # noqa: BLE001
         db.log("주간 리포트", "-", 0, f"오류: {e}")
+        if progress:
+            progress(f"주간 리포트 오류: {e}")
     return summary
 
 
