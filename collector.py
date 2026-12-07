@@ -906,7 +906,7 @@ if __name__ == "__main__":
             if int(done_today["n"].iloc[0]):
                 last_full = date.today().isoformat()
         last_any = db.get_kv("last_collect_at") or ""
-        recent = last_any and (now - datetime.fromisoformat(last_any)).total_seconds() < 2.5 * 3600
+        recent = last_any and (now - datetime.fromisoformat(last_any)).total_seconds() < 1.5 * 3600  # 2.5h→1.5h: 늦게 온 예약 때문에 12:07 수집이 건너뛰어지지 않게
         if last_full != date.today().isoformat() and now.hour >= 4:
             # 새벽 4시 전(늦게 도착한 전날 예약 등)에는 전체 수집하지 않음: 새벽 공고가 빠지고 한밤중에 알림이 가는 문제
             a.auto = True
