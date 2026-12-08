@@ -386,6 +386,37 @@ def check_first() -> None:
               f"낙찰자가 우리 {str(r.get('winner_bizno') or '').replace('-', '') == biz} · 낙찰자 있음 {bool(r.get('winner'))}")
 
 
+def tally() -> None:
+    """우리 실제 투찰 vs 분석(추천) 금액: 1순위·10위 안 건수만 (합계만 출력)."""
+    import analysis
+    df = analysis.load_dataset()
+    mb = analysis.my_bids_view(df)
+    mb = mb[~mb["결과"].isin(["개찰 전", "결과 대기"])]
+    rk = analysis._ranks_for(mb["bid_key"])
+    amounts = {k: np.sort(g["amount"].values) for k, g in rk.groupby("bid_key")} if len(rk) else {}
+    a_ = mb["a_value"].fillna(0)
+    lr_ = mb["lower_rate"] / 100
+    floor = (mb["plan_price"] - a_) * lr_ + a_
+
+    def vrank(k, amt, fl):
+        comp = amounts.get(k)
+        if comp is None or not len(comp) or pd.isna(amt):
+            return None
+        if pd.notna(fl) and amt < fl:
+            return 0          # 하한 미달
+        return 1 + int((comp < amt).sum())
+    real = [r if pd.notna(r) else vrank(k, a, f) for k, r, a, f in zip(mb["bid_key"], mb["my_rank"], mb["amount"], floor)]
+    rec = [vrank(k, a, f) for k, a, f in zip(mb["bid_key"], pd.to_numeric(mb["rec_amount"], errors="coerce"), floor)]
+    def cnt(lst):
+        v = [x for x in lst if x is not None and not pd.isna(x)]
+        return len(v), sum(1 for x in v if x == 1), sum(1 for x in v if 1 <= x <= 10), sum(1 for x in v if x == 0)
+    n1, f1, t1, u1 = cnt(real)
+    n2, f2, t2, u2 = cnt(rec)
+    print("######## 합계 ########")
+    print(f"  실제 투찰: 확인 {n1}건 · 1순위 {f1} · 10위 안 {t1} · 하한 미달/순위 없음 {u1}")
+    print(f"  분석 금액대로였다면: 확인 {n2}건 · 1순위 {f2} · 10위 안 {t2} · 하한 미달 {u2}")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] and sys.argv[1].strip().upper().startswith("DEEP:"):
         load_settings()
@@ -400,6 +431,10 @@ if __name__ == "__main__":
         load_settings()
         parts = sys.argv[1].split(":")[1:]
         score(parts[0].strip(), [float(x) for x in parts[1:]] or [100.0])
+        sys.exit(0)
+    if sys.argv[1:] and sys.argv[1].strip().upper() == "TALLY":
+        load_settings()
+        tally()
         sys.exit(0)
     if sys.argv[1:] and sys.argv[1].strip().upper() == "CHECKFIRST":
         load_settings()
