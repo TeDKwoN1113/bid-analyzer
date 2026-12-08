@@ -368,6 +368,24 @@ def my_last(n: int = 10) -> None:
               f"우리−실제 {r['sajung'] - a:+.3f}%p · 1순위−실제 {r['winner_sajung'] - a:+.4f}%p"
               + ("" if pd.isna(rec[i]) else f" · 추천−실제 {rec[i] - a:+.3f}%p"))
 
+def check_first() -> None:
+    """'1순위'로 판정된 우리 투찰이 진짜인지 점검 — 참/거짓·종류만 출력 (금액·이름·공고번호 없음)."""
+    import analysis
+    df = analysis.load_dataset()
+    mb = analysis.my_bids_view(df)
+    x = mb[mb["결과"].astype(str).str.contains("1순위|낙찰")]
+    print(f"######## 1순위·낙찰 판정 {len(x)}건 점검 ########")
+    biz = (db.company().get("bizno") or "").replace("-", "")
+    for _, r in x.iterrows():
+        k = str(r["bid_key"])
+        print(f"  - 종류 {'국방' if k.startswith('D2B') else '나라장터'} · 개찰 {r['open_date']:%m/%d} · 결과 {r['결과']} · "
+              f"순위기록 {r.get('my_rank')} · 금액출처 {r.get('amount_source')} · 참가(개찰) {r.get('participants_open')} · "
+              f"참가(최종) {r.get('participants_final')} · 1순위금액 있음 {pd.notna(r.get('first_amt'))} · "
+              f"우리금액≤1순위금액 {bool(pd.notna(r.get('first_amt')) and r['amount'] <= r['first_amt'])} · "
+              f"1순위가 우리 {str(r.get('first_bizno') or '').replace('-', '') == biz} · "
+              f"낙찰자가 우리 {str(r.get('winner_bizno') or '').replace('-', '') == biz} · 낙찰자 있음 {bool(r.get('winner'))}")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] and sys.argv[1].strip().upper().startswith("DEEP:"):
         load_settings()
@@ -382,6 +400,10 @@ if __name__ == "__main__":
         load_settings()
         parts = sys.argv[1].split(":")[1:]
         score(parts[0].strip(), [float(x) for x in parts[1:]] or [100.0])
+        sys.exit(0)
+    if sys.argv[1:] and sys.argv[1].strip().upper() == "CHECKFIRST":
+        load_settings()
+        check_first()
         sys.exit(0)
     if sys.argv[1:] and sys.argv[1].strip().upper() == "MYLAST":
         load_settings()
