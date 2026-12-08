@@ -1356,12 +1356,18 @@ def my_bids_view(df: pd.DataFrame) -> pd.DataFrame:
               "plan_price", "first_amt"]:
         if c in v.columns:
             v[c] = pd.to_numeric(v[c], errors="coerce")
-    # 분석(추천) 금액: 투찰 기록 때 저장한 추천 금액, 없으면 개찰 전에 기록된 마지막 추천(추천 성적표)
+    # 분석(추천) 금액 = 개찰 전에 시스템이 기록한 마지막 추천(pick_log)만.
+    # (2026-12-08: my_bids.rec_amount 에는 예전에 올린 엑셀·직접 기록 금액이 섞여 있어 '분석 금액'으로 쓰면
+    #  시스템 추천이 없던 국방 공고가 '추천대로면 1순위'로 잘못 집계됨 → '오늘의 투찰에서 저장'한 경우만 인정)
+    sys_rec = v["memo"].fillna("").astype(str).str.contains("오늘의 투찰에서 저장") if "memo" in v else False
+    v["rec_amount"] = v["rec_amount"].where(sys_rec)
     try:
-        pl = db.query_df("SELECT bid_key, day, amount AS pl_amount FROM pick_log ORDER BY bid_key, day")
+        pl = db.query_df("SELECT bid_key, day, at, amount AS pl_amount FROM pick_log ORDER BY bid_key, day")
         if len(pl):
-            last = pl.groupby("bid_key").tail(1)
-            last = last.assign(bid_no=last["bid_key"].str.rsplit("-", n=1).str[0]).drop_duplicates("bid_no", keep="last")
+            pl = pl.assign(bid_no=pl["bid_key"].str.rsplit("-", n=1).str[0])
+            od = v.drop_duplicates("bid_no").set_index("bid_no")["open_date"] if "open_date" in v else pd.Series(dtype="datetime64[ns]")
+            pl = pl[pd.to_datetime(pl["at"], errors="coerce") < pl["bid_no"].map(od)]   # 개찰 전 기록만
+            last = pl.groupby("bid_no").tail(1)
             v = v.merge(last[["bid_no", "pl_amount"]], on="bid_no", how="left")
             v["rec_amount"] = v["rec_amount"].fillna(pd.to_numeric(v["pl_amount"], errors="coerce"))
     except Exception:  # noqa: BLE001

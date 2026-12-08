@@ -475,6 +475,18 @@ if __name__ == "__main__":
         load_settings()
         find(sys.argv[1].split(":", 1)[1].strip())
         sys.exit(0)
+    if sys.argv[1:] and sys.argv[1].strip().upper() == "D2BBASE":
+        load_settings()
+        import analysis
+        _df = analysis.load_dataset()
+        _now = pd.Timestamp.now()
+        _u = _df[_df["bid_key"].astype(str).str.startswith("D2B") & (_df["open_date"] >= _now)]
+        _e = _u[analysis.eligible(_u)] if len(_u) else _u
+        print(f"개찰 전 국방 공고 {len(_u)}건 · 그중 참가 가능 {len(_e)}건 · 기초금액 있음 {int(_e['base_amt_notice'].notna().sum())}건 · "
+              f"하한율 있음 {int(_e['lower_rate'].notna().sum())}건")
+        _pl = analysis.pick_history()
+        print(f"참가 가능 국방 공고 중 추천 기록 있음 {sum(1 for k in _e['bid_key'] if _pl.get(k))}건")
+        sys.exit(0)
     if sys.argv[1:] and sys.argv[1].strip().upper() == "TALLY":
         load_settings()
         tally()
