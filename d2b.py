@@ -266,6 +266,15 @@ def collect_notices(d1: date, d2: date, progress=None, budget: int = MAX_DETAIL)
         d = e + timedelta(days=1)
     done = _done("d2b_notice")
     saved = 0
+    # 개찰 전인데 기초금액이 아직 없는 국방 공고 → 이미 받은 공고라도 상세를 다시 확인 (기초금액은 나중에 공개되기도 함)
+    try:
+        need_base = set(db.query_df(
+            "SELECT b.bid_key FROM bids b LEFT JOIN base_amounts ba ON ba.bid_key = b.bid_key "
+            "WHERE b.bid_key LIKE 'D2B%' AND b.open_dt >= :n AND ba.base_amt IS NULL",
+            {"n": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S")})["bid_key"])
+    except Exception:  # noqa: BLE001
+        need_base = set()
+    rechecked, base_found = 0, 0
     # 개찰이 아직 안 된 공고부터 (참가등록·투찰을 놓치지 않는 게 먼저)
     lst.sort(key=lambda x: str(x.get("opengDt") or ""), reverse=True)
     for r in lst:
@@ -274,9 +283,10 @@ def collect_notices(d1: date, d2: date, progress=None, budget: int = MAX_DETAIL)
         if on_g2b(r.get("g2bPblancNo")):
             continue   # 나라장터에도 올라온 공고 → 나라장터 쪽 자료 사용
         key = keys(r)[0]
-        if key in done:
+        recheck = key in need_base
+        if key in done and not recheck:
             continue
-        if not is_target(r.get("cntrwkNm"), "") and saved >= budget // 2:
+        if not recheck and not is_target(r.get("cntrwkNm"), "") and saved >= budget // 2:
             continue   # 이름에 업종 키워드가 없으면 상세(면허) 확인은 여유 있을 때만
         if budget <= 0:
             break
@@ -289,13 +299,20 @@ def collect_notices(d1: date, d2: date, progress=None, budget: int = MAX_DETAIL)
             continue
         budget -= 1
         tb = map_notice(r, det)
+        if recheck:
+            rechecked += 1
+            if tb.get("base_amounts"):
+                _save({"base_amounts": tb["base_amounts"], "bids": tb["bids"]})
+                base_found += 1
+            continue
         lic = " ".join(x["license"] for x in tb["licenses"])
         if is_target(tb["bids"][0]["name"], f"{tb['bids'][0]['main_type'] or ''} {lic}"):
             _save(tb)
             saved += 1
         _mark("d2b_notice", key, 1)
     if progress:
-        progress(f"국방 공고: 목록 {len(lst):,}건 · 우리 업종 저장 {saved}건")
+        progress(f"국방 공고: 목록 {len(lst):,}건 · 우리 업종 저장 {saved}건 · "
+                 f"기초금액 다시 확인 {rechecked}건(새로 찾음 {base_found}) / 대기 {len(need_base)}건")
     return len(lst), saved
 
 
@@ -381,7 +398,7 @@ def auto(progress=print, quick: bool = False) -> str:
         db.set_kv("d2b_parse_v2", "done")
         msgs.append("상세 다시 받기 시작")
     try:
-        n1, s1 = collect_notices(today - timedelta(days=3 if quick else NOTICE_DAYS), today, progress,
+        n1, s1 = collect_notices(today - timedelta(days=14 if quick else NOTICE_DAYS), today, progress,
                                  budget=b["notice"])
         msgs.append(f"공고 {s1}건")
         _, s2, _ = collect_results(today - timedelta(days=3 if quick else 30), today, progress, budget=b["result"])
