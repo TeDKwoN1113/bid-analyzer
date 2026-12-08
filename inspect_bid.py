@@ -415,6 +415,17 @@ def tally() -> None:
     print("######## 합계 ########")
     print(f"  실제 투찰: 확인 {n1}건 · 1순위 {f1} · 10위 안 {t1} · 하한 미달/순위 없음 {u1}")
     print(f"  분석 금액대로였다면: 확인 {n2}건 · 1순위 {f2} · 10위 안 {t2} · 하한 미달 {u2}")
+    # 다른 방법으로 다시 확인: 예정가격 사정율 ≤ 분석 사정율 < 1순위 사정율 이면 1순위
+    rec_s = ((pd.to_numeric(mb["rec_amount"], errors="coerce") - a_) / lr_ + a_) / mb["base_amt"] * 100
+    act, win = mb["sajung_bid"], mb["winner_sajung"]
+    ok = rec_s.notna() & act.notna() & win.notna()
+    first2 = ok & (rec_s >= act) & (rec_s < win)
+    print(f"  (사정율로 다시 확인) 분석 금액: 비교 가능 {int(ok.sum())}건 · 1순위 {int(first2.sum())} · "
+          f"하한 미달 {int((ok & (rec_s < act)).sum())}")
+    for i in mb.index[[x == 1 for x in rec]]:
+        print(f"   · 1순위 판정 건: 종류 {'국방' if str(mb.at[i, 'bid_key']).startswith('D2B') else '나라장터'} · "
+              f"예정가격 있음 {pd.notna(mb.at[i, 'plan_price'])} · 사정율 확인 {bool(first2.get(i, False))} · "
+              f"분석−실제 {rec_s[i] - act[i]:+.4f}%p · 1순위−분석 {win[i] - rec_s[i]:+.4f}%p")
 
 
 if __name__ == "__main__":
