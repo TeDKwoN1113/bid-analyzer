@@ -6,6 +6,7 @@
 """
 import argparse
 import html
+import json
 import re
 import smtplib
 from email.mime.text import MIMEText
@@ -438,15 +439,65 @@ def send_weekly_if_due() -> str:
     return f"주간 리포트 {'전송' if sent else '작성(채널 없음)'}"
 
 
+def build_lowest(df: pd.DataFrame | None = None) -> tuple[str, list[tuple[str, str]]]:
+    """💲 최저가 내역서 입찰(견적으로 이기는 공고)만 따로 — 다른 알림과 섞이지 않게 별도 메시지로 맨 먼저 보냄."""
+    s = load_settings()
+    kw = s["notify_keywords"] or analysis.company_keywords()
+    df = analysis.load_dataset() if df is None else df
+    if df.empty:
+        return "", []
+    t = analysis.apply_filters(df, keywords=kw, eligible_only=True)
+    if scope() == "local":
+        t = t[analysis.local_mask(t)]
+    now = pd.Timestamp.now()
+    t = t[t["open_date"] >= now]
+    if t.empty:
+        return "", []
+    t = t[analysis.lowest_price(t)]
+    sent = db.query_df("SELECT bid_key FROM notified WHERE kind = 'lowest'")
+    t = t[~t["bid_key"].isin(set(sent["bid_key"]))].sort_values("open_date")
+    if t.empty:
+        return "", []
+    lines = [f"💲 <b>견적 승부 공고 {len(t)}건</b> — 최저가 내역서 입찰 (추첨이 아니라 견적으로 이기는 공고)",
+             "내역서·도면을 받아 Claude 에게 올려 주시면 물량·단가 검토와 견적서 작성을 도와드려요."]
+    keys = []
+    for _, r in t.iterrows():
+        amt = r["base_amt"] if pd.notna(r["base_amt"]) else r["est_price"]
+        docs = []
+        if isinstance(r.get("spec_docs"), str):
+            try:
+                docs = json.loads(r["spec_docs"])
+            except ValueError:
+                docs = []
+        line = (f"• {_title(r)}\n  {_e(r['org'])} | 투찰마감 {_dt(r['close_dt'])} | 개찰 {_dt(r['open_dt'])}\n"
+                f"  {'기초' if pd.notna(r['base_amt']) else '추정'} {_won(amt)} | {_e(r['contract_method'] or r['method'])}")
+        if docs:
+            line += "\n  📎 " + " · ".join(f'<a href="{_e(u)}">{_e(str(n)[:20])}</a>' for n, u in docs[:4])
+        lines.append(line)
+        keys.append((r["bid_key"], "lowest"))
+    return "\n".join(lines), keys
+
+
 def run(dry_run: bool = False) -> str:
     if not dry_run:
         try:  # 오늘 추천을 먼저 기록 → 알림·사이트가 같은 금액을 보고, 추천이 사소하게 흔들리지 않음
             print(f"추천 기록 {analysis.log_picks(analysis.load_dataset())}건")
         except Exception as e:  # noqa: BLE001
             print("추천 기록 실패:", e)
+    lp_msg = ""
+    try:   # 💲 견적 승부 공고는 별도 메시지로 먼저
+        lp_text, lp_keys = build_lowest()
+        if lp_text and not dry_run and channels():
+            send("💲 견적 승부 공고", lp_text)
+            db.upsert_many("notified", [{"bid_key": k, "kind": kind, "sent_at": db.now()} for k, kind in lp_keys])
+            lp_msg = f"💲 {len(lp_keys)}건 · "
+        elif lp_text and dry_run:
+            print(lp_text)
+    except Exception as e:  # noqa: BLE001
+        print("💲 알림 실패:", e)
     text, keys = build()
     if not text:
-        return "보낼 새 소식 없음"
+        return lp_msg + "보낼 새 소식 없음"
     if dry_run:
         print(text)
         return f"(미리보기) {len(keys)}건"
@@ -455,7 +506,7 @@ def run(dry_run: bool = False) -> str:
     sent = send("⚡ 입찰 알림", text)
     now = db.now()
     db.upsert_many("notified", [{"bid_key": k, "kind": kind, "sent_at": now} for k, kind in keys])
-    msg = f"{', '.join(sent)}로 {len(keys)}건 알림"
+    msg = f"{lp_msg}{', '.join(sent)}로 {len(keys)}건 알림"
     db.log("알림", "-", len(keys), msg)
     return msg
 
