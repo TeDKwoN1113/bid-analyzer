@@ -428,6 +428,28 @@ def tally() -> None:
               f"분석−실제 {rec_s[i] - act[i]:+.4f}%p · 1순위−분석 {win[i] - rec_s[i]:+.4f}%p")
 
 
+def find(text: str) -> None:
+    """공고명으로 찾아 분석 상태 확인 — 금액 없이 상태만."""
+    import analysis
+    df = analysis.load_dataset()
+    m = df[df["name"].fillna("").str.contains(text, regex=False)]
+    print(f"######## '{text}' 공고 {len(m)}건 ########")
+    if m.empty:
+        return
+    ok = analysis.eligible(m)
+    why = analysis.limit_reasons(m)
+    hist = analysis.pick_history()
+    lp = analysis.lowest_price(m)
+    kw = analysis.company_keywords()
+    inkw = analysis.apply_filters(m, keywords=kw)["bid_key"]
+    for i, r in m.iterrows():
+        print(f"  - {r['bid_key']} | {str(r['name'])[:40]} | 개찰 {r['open_date']} | 우리 업종 {r['bid_key'] in set(inkw)} | "
+              f"참가 가능 {bool(ok[i])} | 제외 사유 '{why[i]}' | 지역 '{r.get('allowed_regions')}' (확인 {r.get('allowed_regions_known')}) | "
+              f"면허 '{str(r.get('licenses'))[:40]}' | 추정가격 있음 {pd.notna(r.get('est_price'))} | "
+              f"기초금액 공개 {pd.notna(r.get('base_amt_notice'))} | 하한율 {r.get('lower_rate')} | 최저가 {bool(lp.get(i, False))} | "
+              f"추천 기록 {len(hist.get(r['bid_key'], []))}회 | 결과 있음 {pd.notna(r.get('sajung'))}")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] and sys.argv[1].strip().upper().startswith("DEEP:"):
         load_settings()
@@ -442,6 +464,10 @@ if __name__ == "__main__":
         load_settings()
         parts = sys.argv[1].split(":")[1:]
         score(parts[0].strip(), [float(x) for x in parts[1:]] or [100.0])
+        sys.exit(0)
+    if sys.argv[1:] and sys.argv[1].strip().upper().startswith("FIND:"):
+        load_settings()
+        find(sys.argv[1].split(":", 1)[1].strip())
         sys.exit(0)
     if sys.argv[1:] and sys.argv[1].strip().upper() == "TALLY":
         load_settings()
