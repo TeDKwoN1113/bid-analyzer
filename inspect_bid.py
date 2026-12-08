@@ -422,7 +422,12 @@ def tally() -> None:
     first2 = ok & (rec_s >= act) & (rec_s < win)
     print(f"  (사정율로 다시 확인) 분석 금액: 비교 가능 {int(ok.sum())}건 · 1순위 {int(first2.sum())} · "
           f"하한 미달 {int((ok & (rec_s < act)).sum())}")
+    pl = db.query_df("SELECT bid_key, day, at FROM pick_log")
+    pl["no"] = pl["bid_key"].str.rsplit("-", n=1).str[0]
     for i in mb.index[[x == 1 for x in rec]]:
+        d = pl[pl["no"] == mb.at[i, "bid_no"]]
+        print(f"   · 추천 기록 {len(d)}회 · 첫 기록 {d['at'].min()} · 마지막 기록 {d['at'].max()} · 개찰 {mb.at[i, 'open_date']} · "
+              f"마지막 기록이 개찰 전 {bool(len(d) and pd.Timestamp(d['at'].max()) < mb.at[i, 'open_date'])}")
         print(f"   · 1순위 판정 건: 종류 {'국방' if str(mb.at[i, 'bid_key']).startswith('D2B') else '나라장터'} · "
               f"예정가격 있음 {pd.notna(mb.at[i, 'plan_price'])} · 사정율 확인 {bool(first2.get(i, False))} · "
               f"분석−실제 {rec_s[i] - act[i]:+.4f}%p · 1순위−분석 {win[i] - rec_s[i]:+.4f}%p")
@@ -447,7 +452,8 @@ def find(text: str) -> None:
               f"참가 가능 {bool(ok[i])} | 제외 사유 '{why[i]}' | 지역 '{r.get('allowed_regions')}' (확인 {r.get('allowed_regions_known')}) | "
               f"면허 '{str(r.get('licenses'))[:40]}' | 추정가격 있음 {pd.notna(r.get('est_price'))} | "
               f"기초금액 공개 {pd.notna(r.get('base_amt_notice'))} | 하한율 {r.get('lower_rate')} | 최저가 {bool(lp.get(i, False))} | "
-              f"추천 기록 {len(hist.get(r['bid_key'], []))}회 | 결과 있음 {pd.notna(r.get('sajung'))}")
+              f"추천 기록 {len(hist.get(r['bid_key'], []))}회 (같은 공고번호 전체 {sum(len(v) for k, v in hist.items() if k.rsplit('-', 1)[0] == r['bid_no'])}회) | "
+              f"공고일 {r.get('notice_dt')} | 결과 있음 {pd.notna(r.get('sajung'))}")
 
 
 if __name__ == "__main__":
