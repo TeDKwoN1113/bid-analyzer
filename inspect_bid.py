@@ -456,6 +456,25 @@ def find(text: str) -> None:
               f"공고일 {r.get('notice_dt')} | 결과 있음 {pd.notna(r.get('sajung'))}")
 
 
+def local_curve() -> None:
+    """울산(우리 지역) 지역제한 공고·전국 같은 업종: 사정율별로 과거에 1순위가 됐을 공고 수 (합계만)."""
+    import analysis
+    df = analysis.load_dataset()
+    reg = db.company()["region"] or "울산"
+    ctx = analysis._context(df, analysis.company_keywords(), reg)
+    grid = [99.0, 99.3, 99.5, 99.7, 99.9, 100.0, 100.2, 100.4, 100.5, 100.6, 100.7, 100.8, 100.9, 100.93, 101.0,
+            101.1, 101.2, 101.4, 101.6]
+    for lab, h in ((f"{reg} 지역제한 공고", ctx["loc"]), ("전국 같은 업종", ctx["ind"])):
+        h = h[h["sajung"].notna() & h["winner_sajung"].notna() & (h["winner_sajung"] >= h["sajung"])]
+        a, b = h["sajung"].to_numpy(), h["winner_sajung"].to_numpy()
+        n = len(h)
+        print(f"######## {lab} {n:,}건 · 참가 중앙 {h['participants'].median():.0f}곳 · 실제 사정율 중앙 {np.median(a):.3f}% ########")
+        print("  사정율   1순위 됐을 공고   (비율)    하한 미달 비율")
+        for g in grid:
+            w = int(((a <= g) & (g < b)).sum())
+            print(f"  {g:7.2f}%  {w:6d}건        {w / n * 100:5.2f}%    {(a > g).mean() * 100:5.1f}%")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] and sys.argv[1].strip().upper().startswith("DEEP:"):
         load_settings()
@@ -474,6 +493,10 @@ if __name__ == "__main__":
     if sys.argv[1:] and sys.argv[1].strip().upper().startswith("FIND:"):
         load_settings()
         find(sys.argv[1].split(":", 1)[1].strip())
+        sys.exit(0)
+    if sys.argv[1:] and sys.argv[1].strip().upper() == "LOCALCURVE":
+        load_settings()
+        local_curve()
         sys.exit(0)
     if sys.argv[1:] and sys.argv[1].strip().upper() == "D2BBASE":
         load_settings()
