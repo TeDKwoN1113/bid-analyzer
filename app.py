@@ -863,23 +863,29 @@ elif page == "📝 우리 투찰":
     a_ = vv["a_value"].fillna(0)
     r_ = vv["lower_rate"] / 100
     vv["분석 사정율"] = ((pd.to_numeric(vv["rec_amount"], errors="coerce") - a_) / r_ + a_) / vv["base_amt"] * 100
-    show = vv[["결과", "name", "open_dt", "amount", "rec_amount", "1순위 금액", "실제-1순위", "분석-1순위",
-               "my_rank", "participants", "sajung", "분석 사정율", "sajung_bid", "winner_sajung", "first_company",
+    # 대표 요청 순서: 실제 사정율·실제 투찰금액 → 분석 사정율·분석 금액 → 1순위 사정율·1순위 투찰금액
+    show = vv[["결과", "name", "open_dt", "sajung", "amount", "분석 사정율", "rec_amount", "winner_sajung", "1순위 금액",
+               "sajung_bid", "실제-1순위", "분석-1순위", "my_rank", "participants", "first_company",
                "amount_source", "org", "memo", "bid_key"]].rename(columns={
-            "name": "공고명", "org": "기관", "open_dt": "개찰일시", "amount": "실제 투찰금액",
-            "amount_source": "금액 출처", "rec_amount": "분석 금액", "sajung": "우리 사정율",
-            "sajung_bid": "실제 사정율", "winner_sajung": "1순위 사정율", "my_rank": "우리 순위",
+            "name": "공고명", "org": "기관", "open_dt": "개찰일시",
+            "sajung": "실제 사정율", "amount": "실제 투찰금액",
+            "rec_amount": "분석 금액",
+            "winner_sajung": "1순위 사정율", "1순위 금액": "1순위 투찰금액",
+            "sajung_bid": "예정가격 사정율(개찰)", "amount_source": "금액 출처", "my_rank": "우리 순위",
             "participants": "참가수", "first_company": "1순위 업체", "memo": "메모", "bid_key": "공고번호"})
     money = st.column_config.NumberColumn(format="localized")
+    pct = st.column_config.NumberColumn(format="%.3f")
     st.dataframe(show, hide_index=True, width="stretch",
-                 column_config={"실제 투찰금액": money, "분석 금액": money, "1순위 금액": money,
+                 column_config={"실제 사정율": st.column_config.NumberColumn(format="%.3f", help="우리가 실제로 넣은 금액의 사정율"),
+                                "실제 투찰금액": money,
+                                "분석 사정율": st.column_config.NumberColumn(format="%.3f", help="개찰 전 시스템 추천 사정율"),
+                                "분석 금액": money,
+                                "1순위 사정율": pct, "1순위 투찰금액": money,
+                                "예정가격 사정율(개찰)": st.column_config.NumberColumn(
+                                    format="%.3f", help="개찰로 정해진 예정가격 ÷ 기초금액 — 이보다 낮게 넣으면 하한 미달"),
                                 "실제-1순위": st.column_config.NumberColumn(format="localized", help="양수(+)면 1순위보다 비싸게 넣음"),
                                 "분석-1순위": st.column_config.NumberColumn(format="localized",
-                                                                         help="분석 금액대로 넣었다면 1순위와 차이"),
-                                "우리 사정율": st.column_config.NumberColumn(format="%.3f"),
-                                "분석 사정율": st.column_config.NumberColumn(format="%.3f"),
-                                "실제 사정율": st.column_config.NumberColumn(format="%.3f"),
-                                "1순위 사정율": st.column_config.NumberColumn(format="%.3f")})
+                                                                         help="분석 금액대로 넣었다면 1순위와 차이")})
     st.caption("실제 투찰금액 = 개찰순위에서 우리 사업자번호로 찾은 금액 · 분석 금액 = 개찰 전 시스템 추천 금액 · "
                "1순위 금액 = 최종 낙찰자(없으면 개찰 1순위) 금액. 1순위가 되려면 '실제 사정율 이상 + 1순위 금액보다 낮게'.")
     st.caption("우리 금액: 개찰 후에는 개찰순위에서 사업자번호로 찾은 **실제 투찰금액**으로 자동으로 바뀝니다 "
@@ -897,7 +903,7 @@ elif page == "📝 우리 투찰":
             _clear_caches()
             st.success("저장했습니다.")
             st.rerun()
-    st.caption("낙찰 조건: 실제 사정율 ≤ 우리 사정율 < 1순위 사정율. 우리 사정율이 실제 사정율보다 낮으면 하한 미달, "
+    st.caption("낙찰 조건: 예정가격 사정율(개찰) ≤ 우리 사정율 < 1순위 사정율. 우리 사정율이 예정가격 사정율보다 낮으면 하한 미달, "
                "1순위 사정율보다 높으면 다른 업체가 더 낮게 넣은 것입니다.")
     if len(done):
         fig = go.Figure()
