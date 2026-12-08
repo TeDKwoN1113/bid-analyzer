@@ -1390,6 +1390,12 @@ def my_bids_view(df: pd.DataFrame) -> pd.DataFrame:
                 return "1순위였으나 낙찰 실패(심사 탈락 추정)"
         if pd.notna(x["my_rank"]) and x["my_rank"] == 1:
             return "🏆 1순위"
+        # 개찰순위를 확인했는데 우리 순위가 없음(0) → 하한 미달·무효. (금액 비교로 '1순위'라 하면 안 됨:
+        #  2026-12-08 국방 공고에서 하한 미달인데 1순위로 잘못 표시된 사고)
+        if pd.notna(x["my_rank"]) and x["my_rank"] == 0:
+            return "하한 미달·무효(순위 없음)"
+        if ours and wb and wb != ours:
+            return "1순위보다 높음" if pd.isna(x["first_amt"]) or x["amount"] > x["first_amt"] else "순위 확인 중"
         if pd.notna(x["first_amt"]) and pd.notna(x["amount"]) and x["amount"] <= x["first_amt"]:
             return "🏆 1순위"
         if pd.notna(x["my_rank"]) and x["my_rank"] > 0:

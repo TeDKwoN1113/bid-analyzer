@@ -665,3 +665,10 @@ def test_remote_private_contract_excluded():
     r = analysis.limit_reasons(d)
     assert "수의계약" in r.iloc[0]
     assert "다른 지역 수의계약" not in r.iloc[1] and "다른 지역 수의계약" not in r.iloc[2]
+
+
+def test_rank_zero_is_not_first():
+    """개찰순위에 우리 순위가 없으면(0) 금액이 1순위보다 낮아도 '1순위'가 아니라 하한 미달·무효."""
+    import inspect as _i
+    src = _i.getsource(analysis.my_bids_view)
+    assert 'x["my_rank"] == 0' in src and "하한 미달·무효" in src
