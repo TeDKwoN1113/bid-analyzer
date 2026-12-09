@@ -852,6 +852,27 @@ elif page == "📝 우리 투찰":
     gap = (done["sajung"] - done["sajung_bid"]).mean() if len(done) else None
     c4.metric("우리 사정율 - 실제 사정율 (평균)", "-" if gap is None or pd.isna(gap) else f"{gap:+.3f}%p",
               help="+ 면 평균적으로 예정가격보다 높게(안전하게), - 면 낮게(하한 미달 위험) 넣고 있다는 뜻")
+    # 같은 공고에서 실제 투찰(모두입찰 의뢰 금액 포함) vs 시스템 분석 금액 — 1순위·10위 안·하한 미달
+    try:
+        hh = done[done["sajung_bid"].notna() & done["winner_sajung"].notna()
+                  & pd.to_numeric(done["rec_amount"], errors="coerce").notna()].copy()
+        if len(hh):
+            a2 = hh["a_value"].fillna(0)
+            r2 = hh["lower_rate"] / 100
+            rec_s = ((pd.to_numeric(hh["rec_amount"], errors="coerce") - a2) / r2 + a2) / hh["base_amt"] * 100
+            act, win = hh["sajung_bid"], hh["winner_sajung"]
+
+            def _tally(s_):
+                return (int(((s_ >= act) & (s_ < win)).sum()), int((s_ < act).sum()),
+                        int(((s_ >= win)).sum()))
+            f1, u1, h1 = _tally(hh["sajung"])
+            f2, u2, h2 = _tally(rec_s)
+            st.markdown(f"**🆚 같은 공고 {len(hh)}건 비교** (분석 금액이 기록된 공고만)")
+            t_ = pd.DataFrame({"": ["실제 투찰", "분석 금액이었다면"], "1순위": [f1, f2], "하한 미달": [u1, u2],
+                               "1순위보다 높음": [h1, h2]})
+            st.dataframe(t_, hide_index=True, width="content")
+    except Exception:  # noqa: BLE001
+        pass
     for c_ in ("rec_amount", "amount_source"):
         if c_ not in v:
             v[c_] = None
