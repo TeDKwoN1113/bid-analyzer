@@ -373,6 +373,28 @@ def why_lose(df: pd.DataFrame, done: pd.DataFrame) -> None:
                   f"추천이 실제보다 0.5%p 넘게 높았던 공고 {(d > 0.5).mean() * 100:.0f}%")
 
 
+# ---------------- 9. 국방 공고 ----------------
+def d2b_analysis(df: pd.DataFrame) -> None:
+    section("9. 국방(D2B) 공고: 1순위가 되는 폭과 이기는 방법")
+    d = df[df["bid_key"].astype(str).str.startswith("D2B") & df["sajung"].notna() & df["winner_sajung"].notna()]
+    d = d[(d["winner_sajung"] >= d["sajung"] - 0.01) & d["sajung"].between(97, 103)]
+    n = df[~df["bid_key"].astype(str).str.startswith("D2B") & df["sajung"].notna() & df["winner_sajung"].notna()]
+    n = n[(n["winner_sajung"] >= n["sajung"]) & n["sajung"].between(97, 103)]
+    for lab, x in (("국방", d), ("나라장터(비교)", n)):
+        g = (x["winner_sajung"] - x["sajung"])
+        print(f"[{lab}] {len(x):,}건 · 참가 중앙 {x['participants'].median():.0f}곳 · 1순위 폭 중앙 {g.median():.4f}%p · "
+              f"평균 {g.mean():.4f}%p · 폭 0.01%p 넘음 {(g > 0.01).mean() * 100:.1f}% · 실제 사정율 중앙 {x['sajung'].median():.3f} "
+              f"(10~90% {x['sajung'].quantile(.1):.2f}~{x['sajung'].quantile(.9):.2f})")
+    if len(d):
+        # 아무 사정율이나 골랐을 때 1순위 확률 ≈ 1순위 폭 ÷ 실제 사정율이 퍼진 범위
+        grid = np.round(np.arange(98.0, 102.01, 0.01), 2)
+        a, b = d["sajung"].to_numpy(), d["winner_sajung"].to_numpy()
+        wins = np.array([((a <= s_) & (s_ < b)).sum() for s_ in grid])
+        best = grid[wins.argmax()]
+        print(f"국방 과거 {len(d)}건에 사정율을 하나로 고정해 넣었다면: 가장 많이 이긴 {best:.2f}% → {wins.max()}건 "
+              f"({wins.max() / len(d) * 100:.2f}%) · 평균 {wins.mean():.2f}건 · 무작위 기대(1/참가수 합) {(1 / d['participants']).sum():.2f}건")
+
+
 def small_org_bids() -> pd.DataFrame:
     df = analysis.load_dataset()
     d = analysis.apply_filters(df[df["open_date"].notna()], keywords=analysis.company_keywords())
@@ -388,6 +410,9 @@ def main(only: str = "") -> None:
         return
     if only.strip().lower() == "digits":
         digit_analysis(done)
+        return
+    if only.strip().lower() == "d2b":
+        d2b_analysis(df)
         return
     if only.strip().lower() == "why":
         why_lose(df, done)
