@@ -225,8 +225,11 @@ def _build_dataset() -> pd.DataFrame:
     # 참가 200곳 이상인데 1순위 폭(1순위 사정율 − 실제 사정율)이 0.3%p 넘는 건 불가능에 가까움 → 자료 오류로 보고 제외.
     # (2026-12-11 발견: 국방 343건의 1순위 폭 중앙이 1.74%p(참가 1,175곳)로 잘못 계산돼, 이 넓은 '가짜 구간'이
     #  전국 비교 자료에 섞여 추천을 높은 쪽(100.9%대)으로 끌어올림)
+    # 나라장터는 적격심사에서 1순위들이 탈락하면 최종 낙찰자가 훨씬 위에 있을 수 있어(우리가 심사를 통과하면 진짜 기회) 그대로 둠.
+    # 국방만: 참가 1,000곳 넘는데 폭이 1%p대인 건 계산 근거(낙찰자·하한율 등)가 검증되지 않아 제외.
     _gap = df["winner_sajung"] - df["sajung"]
-    _bad = (pd.to_numeric(df["participants"], errors="coerce") >= 200) & (_gap > 0.3)
+    _bad = df["bid_key"].astype(str).str.startswith("D2B") & \
+        (pd.to_numeric(df["participants"], errors="coerce") >= 200) & (_gap > 0.3)
     df.loc[_bad, "winner_sajung"] = np.nan
     df.loc[_bad & ((df["first_sajung"] - df["sajung"]) > 0.3), "first_sajung"] = np.nan
     return df
