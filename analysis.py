@@ -222,6 +222,13 @@ def _build_dataset() -> pd.DataFrame:
     df.loc[(df["sajung"] < 90) | (df["sajung"] > 110), "sajung"] = np.nan
     df.loc[(df["winner_sajung"] < 90) | (df["winner_sajung"] > 110), "winner_sajung"] = np.nan
     df.loc[(df["first_sajung"] < 90) | (df["first_sajung"] > 110), "first_sajung"] = np.nan
+    # 참가 200곳 이상인데 1순위 폭(1순위 사정율 − 실제 사정율)이 0.3%p 넘는 건 불가능에 가까움 → 자료 오류로 보고 제외.
+    # (2026-12-11 발견: 국방 343건의 1순위 폭 중앙이 1.74%p(참가 1,175곳)로 잘못 계산돼, 이 넓은 '가짜 구간'이
+    #  전국 비교 자료에 섞여 추천을 높은 쪽(100.9%대)으로 끌어올림)
+    _gap = df["winner_sajung"] - df["sajung"]
+    _bad = (pd.to_numeric(df["participants"], errors="coerce") >= 200) & (_gap > 0.3)
+    df.loc[_bad, "winner_sajung"] = np.nan
+    df.loc[_bad & ((df["first_sajung"] - df["sajung"]) > 0.3), "first_sajung"] = np.nan
     return df
 
 
